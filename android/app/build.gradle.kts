@@ -28,7 +28,7 @@ android {
     }
 
     signingConfigs {
-        create("release") {
+        if (keyProps.getProperty("storeFile") != null) create("release") {
             keyAlias = keyProps.getProperty("keyAlias")
             keyPassword = keyProps.getProperty("keyPassword")
             storeFile = file(keyProps.getProperty("storeFile"))
