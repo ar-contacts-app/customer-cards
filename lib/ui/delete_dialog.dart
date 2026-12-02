@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'glass.dart';
 import 'icons.dart';
+import 'style.dart';
 
-/// Glass confirm card for deleting a customer. Returns true when confirmed.
+/// Confirm card for deleting a customer. Returns true when confirmed.
 Future<bool?> showDeleteDialog(BuildContext context, String name) =>
     showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'إغلاق',
-      barrierColor: const Color(0x47283C5A),
+      barrierColor: const Color(0x473A2F26),
       transitionDuration: const Duration(milliseconds: 180),
       transitionBuilder: (_, a, __, child) => FadeTransition(
         opacity: a,
@@ -30,24 +30,25 @@ class _DeleteCard extends StatelessWidget {
           child: Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 34),
-              child: Glass(
-                radius: 34,
-                opacity: .5,
-                frost: true,
-                blur: 24,
+              child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: line),
+                ),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Container(
                     width: 54,
                     height: 54,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                        color: Color(0xFFFBE0E0), shape: BoxShape.circle),
+                        color: Color(0xFFFBE9E7), shape: BoxShape.circle),
                     child: svg(trashSvg, 25),
                   ),
                   const SizedBox(height: 14),
                   const Text('حذف العميل؟',
-                      style: TextStyle(fontSize: 19, color: ink)),
+                      style: TextStyle(fontSize: 18, color: ink)),
                   const SizedBox(height: 6),
                   Text(name,
                       textAlign: TextAlign.center,
@@ -60,21 +61,15 @@ class _DeleteCard extends StatelessWidget {
                       child: GestureDetector(
                         onTap: () => Navigator.pop(context, true),
                         child: Container(
-                          height: 48,
+                          height: 46,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE2453C),
-                            borderRadius: BorderRadius.circular(24),
-                            boxShadow: const [
-                              BoxShadow(
-                                  color: Color(0x33E2453C),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 4)),
-                            ],
+                            color: red,
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Text('نعم، احذف',
                               style: TextStyle(
-                                  fontSize: 16, color: Colors.white)),
+                                  fontSize: 15.5, color: Colors.white)),
                         ),
                       ),
                     ),
@@ -83,14 +78,15 @@ class _DeleteCard extends StatelessWidget {
                       child: GestureDetector(
                         onTap: () => Navigator.pop(context, false),
                         child: Container(
-                          height: 48,
+                          height: 46,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .65),
-                            borderRadius: BorderRadius.circular(24),
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: line),
                           ),
                           child: const Text('إلغاء',
-                              style: TextStyle(fontSize: 16, color: ink)),
+                              style: TextStyle(fontSize: 15.5, color: ink)),
                         ),
                       ),
                     ),

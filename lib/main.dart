@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'ui/customers_page.dart';
+import 'ui/style.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,8 +33,8 @@ class CustomerCardsApp extends StatelessWidget {
         theme: ThemeData(
           fontFamily: 'Thmanyah',
           useMaterial3: true,
-          scaffoldBackgroundColor: const Color(0xFFCFDDEE),
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3A70E8)),
+          scaffoldBackgroundColor: bg,
+          colorScheme: ColorScheme.fromSeed(seedColor: brown),
         ),
         home: const CustomersPage(),
       );

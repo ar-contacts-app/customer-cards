@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import '../data/customer.dart';
 import '../data/customer_db.dart';
 import 'delete_dialog.dart';
-import 'glass.dart';
 import 'icons.dart';
+import 'style.dart';
 
 /// What the edit sheet hands back to the page.
 class EditOutcome {
@@ -15,13 +15,13 @@ class EditOutcome {
   const EditOutcome.deleted(this.customer) : deleted = true;
 }
 
-/// Centered floating glass card. Returns the saved customer.
+/// Centered card. Returns the saved customer.
 Future<Customer?> showAddCustomerDialog(BuildContext context) =>
     showGeneralDialog<Customer>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'إغلاق',
-      barrierColor: const Color(0x47283C5A),
+      barrierColor: const Color(0x473A2F26),
       transitionDuration: const Duration(milliseconds: 180),
       transitionBuilder: (_, a, __, child) => FadeTransition(
         opacity: a,
@@ -31,14 +31,14 @@ Future<Customer?> showAddCustomerDialog(BuildContext context) =>
       pageBuilder: (_, __, ___) => const _CustomerForm(),
     );
 
-/// Same card, prefilled, with a delete button. Long-press opens this.
+/// Same card, prefilled, with a delete button.
 Future<EditOutcome?> showEditCustomerDialog(
         BuildContext context, Customer customer) =>
     showGeneralDialog<EditOutcome>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'إغلاق',
-      barrierColor: const Color(0x47283C5A),
+      barrierColor: const Color(0x473A2F26),
       transitionDuration: const Duration(milliseconds: 180),
       transitionBuilder: (_, a, __, child) => FadeTransition(
         opacity: a,
@@ -102,6 +102,10 @@ class _CustomerFormState extends State<_CustomerForm> {
       _toast('اكتب اسم العميل وعدد أفراد الأسرة');
       return;
     }
+    if (pin.length != 4) {
+      _toast('الرقم السري لازم يكون 4 أرقام');
+      return;
+    }
     _busy = true;
     final old = widget.existing;
     var saved = old == null
@@ -152,17 +156,19 @@ class _CustomerFormState extends State<_CustomerForm> {
         child: Center(
           child: Padding(
             padding: EdgeInsets.fromLTRB(30, 20, 30, 20 + bottom),
-            child: Glass(
-              radius: 34,
-              opacity: .5,
-              frost: true,
-              blur: 24,
+            child: Container(
               padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: line),
+              ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   Expanded(
                     child: Text(_isEdit ? 'تعديل العميل' : 'عميل جديد',
-                        style: const TextStyle(fontSize: 19, color: ink)),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 18, color: ink)),
                   ),
                   if (_isEdit)
                     GestureDetector(
@@ -173,7 +179,7 @@ class _CustomerFormState extends State<_CustomerForm> {
                         height: 40,
                         alignment: Alignment.center,
                         decoration: const BoxDecoration(
-                            color: Color(0xFFFBE0E0), shape: BoxShape.circle),
+                            color: Color(0xFFFBE9E7), shape: BoxShape.circle),
                         child: svg(trashSvg, 19),
                       ),
                     ),
@@ -185,9 +191,9 @@ class _CustomerFormState extends State<_CustomerForm> {
                 _field(_family, 'عدد أفراد الأسرة', TextInputType.number,
                     digits: true, key: 'familyField'),
                 const SizedBox(height: 10),
-                _field(_pin, 'الرقم السري للبطاقة',
-                    TextInputType.visiblePassword,
-                    key: 'pinField'),
+                _field(_pin, 'الرقم السري للبطاقة (4 أرقام)',
+                    TextInputType.number,
+                    digits: true, maxLen: 4, key: 'pinField'),
                 const SizedBox(height: 18),
                 Row(children: [
                   Expanded(
@@ -195,21 +201,15 @@ class _CustomerFormState extends State<_CustomerForm> {
                       key: const Key('saveButton'),
                       onTap: _save,
                       child: Container(
-                        height: 48,
+                        height: 46,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: blue,
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: const [
-                            BoxShadow(
-                                color: Color(0x333A70E8),
-                                blurRadius: 12,
-                                offset: Offset(0, 4)),
-                          ],
+                          color: navy,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text('حفظ',
                             style:
-                                TextStyle(fontSize: 16, color: Colors.white)),
+                                TextStyle(fontSize: 15.5, color: Colors.white)),
                       ),
                     ),
                   ),
@@ -218,14 +218,15 @@ class _CustomerFormState extends State<_CustomerForm> {
                     child: GestureDetector(
                       onTap: () => Navigator.pop(context),
                       child: Container(
-                        height: 48,
+                        height: 46,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .65),
-                          borderRadius: BorderRadius.circular(24),
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: line),
                         ),
                         child: const Text('إلغاء',
-                            style: TextStyle(fontSize: 16, color: ink)),
+                            style: TextStyle(fontSize: 15.5, color: ink)),
                       ),
                     ),
                   ),
@@ -239,24 +240,28 @@ class _CustomerFormState extends State<_CustomerForm> {
   }
 
   Widget _field(TextEditingController c, String hint, TextInputType type,
-          {bool digits = false, String? key}) =>
-      Glass(
+          {bool digits = false, int? maxLen, String? key}) =>
+      Container(
         height: 48,
-        radius: 24,
-        opacity: .6,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFCFBF9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: line),
+        ),
         child: Center(
           child: TextField(
             key: key == null ? null : Key(key),
             controller: c,
             keyboardType: type,
-            inputFormatters:
-                digits ? [FilteringTextInputFormatter.digitsOnly] : null,
+            inputFormatters: [
+              if (digits) FilteringTextInputFormatter.digitsOnly,
+              if (maxLen != null) LengthLimitingTextInputFormatter(maxLen),
+            ],
             style: const TextStyle(fontSize: 15, color: ink),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle:
-                  const TextStyle(fontSize: 14, color: Color(0xFF5B6B86)),
+              hintStyle: const TextStyle(fontSize: 13.5, color: muted),
               border: InputBorder.none,
               isCollapsed: true,
             ),

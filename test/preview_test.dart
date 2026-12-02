@@ -29,12 +29,12 @@ void main() {
     t.view.physicalSize = const Size(1080, 2340);
     t.view.devicePixelRatio = 3.0;
     final seed = [
-      c(1, 'أحمد محمد الشافعي', 5, '48291736', card: true, goods: true),
-      c(2, 'سارة عبد الرحمن', 3, '72910458', card: true),
-      c(3, 'مها إبراهيم سيد', 6, '56120394'),
-      c(4, 'يوسف علي حسن', 2, '90412763'),
-      c(5, 'هدى سمير عبد الله', 4, '33847561', goods: true),
-      c(6, 'خالد منصور علي', 7, '61029485'),
+      c(1, 'فاطمة علي حسن', 3, '9017', card: true),
+      c(2, 'محمد أحمد السيد', 5, '4829', card: true, goods: true),
+      c(3, 'مها إبراهيم سيد', 6, '5612', card: true, goods: true),
+      c(4, 'يوسف علي حسن', 2, '9041'),
+      c(5, 'هدى سمير عبد الله', 4, '3384'),
+      c(6, 'خالد منصور علي', 7, '6102'),
     ];
     final key = GlobalKey();
     await t.pumpWidget(RepaintBoundary(
@@ -54,25 +54,35 @@ void main() {
       ),
     ));
     await t.pumpAndSettle();
-    // Show one PIN so the screenshot has both states.
-    await t.tap(find.byKey(const Key('eye-3')));
-    await t.pumpAndSettle();
-    await expectLater(find.byKey(key), matchesGoldenFile('/tmp/cards_main.png'));
+    await expectLater(find.byKey(key), matchesGoldenFile('/tmp/prev_main.png'));
 
-    // Filter menu expanded.
-    await t.tap(find.byKey(const Key('filterButton')));
+    // Long-press menu on the first card.
+    await t.longPress(find.text('فاطمة علي حسن'));
+    await t.pumpAndSettle();
+    await expectLater(find.byKey(key), matchesGoldenFile('/tmp/prev_menu.png'));
+    await t.tapAt(const Offset(20, 20));
+    await t.pumpAndSettle();
+
+    // PIN search: only the matching customer stays.
+    await t.enterText(find.byType(TextField).first, '3');
     await t.pumpAndSettle();
     await expectLater(
-        find.byKey(key), matchesGoldenFile('/tmp/cards_filter.png'));
-    await t.tap(find.byKey(const Key('filterButton')));
+        find.byKey(key), matchesGoldenFile('/tmp/prev_search.png'));
+    await t.enterText(find.byType(TextField).first, '');
     await t.pumpAndSettle();
 
     final ctx = t.element(find.byType(Scaffold).first);
 
-    // Add form.
+    // Add form with a 4-digit PIN typed.
     showAddCustomerDialog(ctx);
     await t.pumpAndSettle();
-    await expectLater(find.byKey(key), matchesGoldenFile('/tmp/cards_add.png'));
+    await expectLater(
+        find.byKey(key), matchesGoldenFile('/tmp/prev_add_empty.png'));
+    await t.enterText(find.byKey(const Key('nameField')), 'فاطمة علي حسن');
+    await t.enterText(find.byKey(const Key('familyField')), '3');
+    await t.enterText(find.byKey(const Key('pinField')), '9017');
+    await t.pumpAndSettle();
+    await expectLater(find.byKey(key), matchesGoldenFile('/tmp/prev_add.png'));
     await t.tap(find.text('إلغاء'));
     await t.pumpAndSettle();
 
@@ -80,7 +90,7 @@ void main() {
     showDeleteDialog(ctx, 'مها إبراهيم سيد');
     await t.pumpAndSettle();
     await expectLater(
-        find.byKey(key), matchesGoldenFile('/tmp/cards_delete.png'));
+        find.byKey(key), matchesGoldenFile('/tmp/prev_delete.png'));
     await t.tap(find.text('إلغاء'));
     await t.pumpAndSettle();
   });
