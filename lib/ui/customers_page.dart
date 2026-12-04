@@ -4,7 +4,9 @@ import '../data/customer.dart';
 import '../data/customer_db.dart';
 import 'customer_form_dialog.dart';
 import 'delete_dialog.dart';
+import '../data/updater.dart';
 import 'icons.dart';
+import 'profit_ui.dart';
 import 'style.dart';
 
 enum Filter { all, completed, cardPending, cardDone, goodsPending, goodsDone }
@@ -106,7 +108,11 @@ class _CustomersPageState extends State<CustomersPage> {
       const _CounterItem(),
     ];
     var shown = 0;
-    for (final e in _entries) {
+    final ordered = [
+      ..._entries.where((e) => !e.customer.complete),
+      ..._entries.where((e) => e.customer.complete),
+    ];
+    for (final e in ordered) {
       final c = e.customer;
       if (q.isNotEmpty &&
           !e.nameLower.contains(q) &&
@@ -161,35 +167,183 @@ class _CustomersPageState extends State<CustomersPage> {
     final i = _entries.indexOf(e);
     if (i < 0) return;
     final c = e.customer;
-    // Card received must come first: goods stay locked until then.
-    if (!card && !c.cardReceived) return;
-    final clearGoods = card && c.cardReceived && c.goodsDelivered;
-    final next = card
-        ? c.copyWith(
-            cardReceived: !c.cardReceived,
-            goodsDelivered: clearGoods ? false : c.goodsDelivered,
-          )
+    if ((card && c.cardReceived) || (!card && c.goodsDelivered)) {
+      final ok = await _confirmUntick(card: card);
+      if (ok != true || !mounted) return;
+    }
+    var next = card
+        ? c.copyWith(cardReceived: !c.cardReceived)
         : c.copyWith(goodsDelivered: !c.goodsDelivered);
+    // Both checks ticked: the card only completes once profit is recorded.
+    // Cancelling leaves everything as it was (the last tick is not kept).
+    final completing =
+        next.cardReceived &&
+        next.goodsDelivered &&
+        !(c.cardReceived && c.goodsDelivered);
+    if (completing) {
+      final v = await showProfitDialog(context, next, required: true);
+      if (v == null || !mounted) return;
+      next = next.copyWith(profit: v);
+    }
+    final j = _entries.indexWhere(
+      (x) => x.customer.id == c.id && x.customer.createdAt == c.createdAt,
+    );
+    if (j < 0) return;
+    final prev = _entries[j];
     setState(() {
-      _entries[i] = _Entry(next);
+      _entries[j] = _Entry(next);
       _refilter();
     });
     if (widget.seed != null || c.id == null) return;
     try {
-      await _db.setFlag(
-        c.id!,
-        card ? 'card_received' : 'goods_delivered',
-        card ? next.cardReceived : next.goodsDelivered,
-      );
-      if (clearGoods) await _db.setFlag(c.id!, 'goods_delivered', false);
+      if (completing) {
+        await _db.saveComplete(c.id!, next.profit);
+      } else {
+        await _db.setFlag(
+          c.id!,
+          card ? 'card_received' : 'goods_delivered',
+          card ? next.cardReceived : next.goodsDelivered,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _entries[i] = e;
+        _entries[j] = prev;
         _refilter();
       });
     }
   }
+
+  Future<bool?> _confirmUntick({required bool card}) => showDialog<bool>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 34),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                card ? 'إلغاء علامة البطاقة؟' : 'إلغاء علامة البضاعة؟',
+                style: const TextStyle(fontSize: 18, color: ink),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      key: const Key('untick-yes'),
+                      onTap: () => Navigator.pop(ctx, true),
+                      child: Container(
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: navy,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'نعم، إلغاء',
+                          style: TextStyle(fontSize: 15.5, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.pop(ctx, false),
+                      child: Container(
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: line),
+                        ),
+                        child: const Text(
+                          'رجوع',
+                          style: TextStyle(fontSize: 15.5, color: ink),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  bool _checking = false;
+
+  /// Tapping the title checks GitHub for a newer release and installs it.
+  Future<void> _checkUpdate() async {
+    if (_checking) return;
+    _checking = true;
+    _toast('جارٍ التحقق من التحديثات...');
+    try {
+      final current = await currentVersion();
+      final rel = await fetchLatestRelease();
+      if (rel == null) {
+        _toast('تعذر الاتصال. تحقق من الإنترنت وحاول تاني');
+        return;
+      }
+      if (compareVersions(rel.version, current) <= 0) {
+        _toast('أنت على أحدث إصدار (v$current)');
+        return;
+      }
+      final url = rel.apkUrl;
+      if (url == null) {
+        _toast('التحديث v${rel.version} غير متاح للتحميل');
+        return;
+      }
+      _toast('جارٍ تنزيل التحديث v${rel.version}...');
+      final file = await downloadApk(url, rel.version);
+      final status = await installApk(file.path);
+      if (status == 'needPermission') {
+        _toast(
+          'فعّل «تثبيت تطبيقات غير معروفة» لهذا التطبيق ثم اضغط العنوان مرة أخرى',
+        );
+      } else if (status == 'installed') {
+        _toast('تم تنزيل التحديث، أكمل التثبيت من النافذة');
+      } else {
+        _toast('تعذر فتح المُثبِّت. جرّب تاني');
+      }
+    } catch (_) {
+      _toast('تعذر إكمال التحديث');
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _profit(_Entry e) async {
+    final v = await showProfitDialog(context, e.customer);
+    if (v == null || !mounted) return;
+    final i = _entries.indexOf(e);
+    if (i < 0) return;
+    final next = e.customer.copyWith(profit: v);
+    setState(() {
+      _entries[i] = _Entry(next);
+      _refilter();
+    });
+    if (widget.seed != null || next.id == null) return;
+    try {
+      await _db.setProfit(next.id!, v);
+    } catch (_) {}
+  }
+
+  void _openTotal() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          ProfitPage(customers: [for (final e in _entries) e.customer]),
+    ),
+  );
 
   Future<void> _add() async {
     final added = await showAddCustomerDialog(context);
@@ -247,7 +401,7 @@ class _CustomersPageState extends State<CustomersPage> {
       resizeToAvoidBottomInset: false,
       backgroundColor: bg,
       body: ListView.builder(
-        padding: EdgeInsets.only(top: top + 4, bottom: 28),
+        padding: EdgeInsets.only(top: top > 2.5 ? top - 2.5 : 0, bottom: 28),
         itemCount: _items.length,
         itemBuilder: (_, i) => switch (_items[i]) {
           _TopItem() => _top(),
@@ -271,27 +425,63 @@ class _CustomersPageState extends State<CustomersPage> {
 
   /// Brown add button at the far right (first in RTL), like the prototype.
   Widget _top() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
     child: Row(
       children: [
+        GestureDetector(
+          key: const Key('appTitle'),
+          onTap: _checkUpdate,
+          behavior: HitTestBehavior.opaque,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              'سكر و زيت',
+              style: TextStyle(
+                fontSize: 22,
+                color: navy,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        const Spacer(),
+        // Both round buttons sit together on the left.
+        GestureDetector(
+          key: const Key('totalButton'),
+          onTap: _openTotal,
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: navy, width: 1.5),
+            ),
+            child: svg(coinSvg, 20),
+          ),
+        ),
+        const SizedBox(width: 8),
         GestureDetector(
           key: const Key('addButton'),
           onTap: _add,
           child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: navy,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(17),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                svg(plusSvg, 16),
-                const SizedBox(width: 7),
+                svg(plusSvg, 13),
+                const SizedBox(width: 5),
                 const Text(
                   'إضافة عميل',
-                  style: TextStyle(fontSize: 14.5, color: Colors.white),
+                  style: TextStyle(fontSize: 12.5, color: Colors.white),
                 ),
               ],
             ),
@@ -302,7 +492,7 @@ class _CustomersPageState extends State<CustomersPage> {
   );
 
   Widget _search() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
     child: Container(
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -341,12 +531,12 @@ class _CustomersPageState extends State<CustomersPage> {
     child: SingleChildScrollView(
       key: const Key('chips-strip'),
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
           for (final f in Filter.values)
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
+              padding: const EdgeInsetsDirectional.only(end: 6),
               child: GestureDetector(
                 key: Key('chip-${f.name}'),
                 onTap: () => setState(() {
@@ -383,7 +573,7 @@ class _CustomersPageState extends State<CustomersPage> {
   );
 
   Widget _counter() => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
     child: Text(
       'يعرض $_shown من ${_entries.length}',
       key: const Key('counters'),
@@ -398,42 +588,39 @@ class _CustomersPageState extends State<CustomersPage> {
     final k = c.id ?? c.createdAt;
     final on = card ? c.cardReceived : c.goodsDelivered;
     final color = card ? green : blue;
-    final fog = c.goodsDelivered;
+    final fog = c.complete;
     final tint = fog ? const Color(0xFF9AA0A6) : color;
-    final locked = !card && !c.cardReceived;
+    const locked = false;
     return Opacity(
       opacity: locked ? .35 : 1,
       child: GestureDetector(
         key: Key(card ? 'card-$k' : 'goods-$k'),
         onTap: () => _toggle(e, card: card),
         behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          width: 48,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: on ? tint : Colors.white,
-                  shape: BoxShape.circle,
-                  border: on ? null : Border.all(color: ring, width: 2),
-                ),
-                child: on ? svg(checkWhiteSvg, 13) : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? tint : Colors.white,
+                shape: BoxShape.circle,
+                border: on ? null : Border.all(color: ring, width: 2),
               ),
-              const SizedBox(height: 4),
-              Text(
-                card ? 'البطاقة' : 'البضاعة',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10, color: on ? tint : muted),
-              ),
-            ],
-          ),
+              child: on ? svg(checkWhiteSvg, 13) : null,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              card ? 'البطاقة' : 'البضاعة',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10, color: on ? tint : muted),
+            ),
+          ],
         ),
       ),
     );
@@ -499,33 +686,75 @@ class _CustomersPageState extends State<CustomersPage> {
   Widget _detail(String label, String value, bool fog, {bool ltr = false}) {
     final labelColor = fog ? const Color(0xFF9AA0A6) : muted;
     final valueColor = fog ? const Color(0xFF8A9096) : ink;
-    return Row(
-      children: [
-        SizedBox(
-          width: 78,
-          child: Text(
-            label,
-            maxLines: 1,
-            style: TextStyle(fontSize: 12.5, color: labelColor, height: 1.2),
-          ),
-        ),
-        Flexible(
-          child: Directionality(
-            textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-            child: Text(
-              value,
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: ltr ? 13.5 : 12.5,
-                color: ltr ? valueColor : labelColor,
-                fontWeight: ltr ? FontWeight.w400 : FontWeight.w400,
-                height: 1.2,
+              style: TextStyle(fontSize: 11, color: labelColor, height: 1.2),
+            ),
+            const SizedBox(width: 4),
+            Directionality(
+              textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: ltr ? 12 : 11,
+                  color: ltr ? valueColor : labelColor,
+                  height: 1.2,
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Small money chip next to the name; shows the saved amount once set.
+  Widget _profitChip(_Entry e) {
+    final c = e.customer;
+    final col = c.profit > 0
+        ? profitGreen
+        : (c.profit < 0 ? profitRed : const Color(0xFF1B365D));
+    return Opacity(
+      opacity: c.complete ? .6 : 1,
+      child: GestureDetector(
+        key: Key('profit-${c.id ?? c.createdAt}'),
+        onTap: () => _profit(e),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              svg(coinSvg, 13),
+              const SizedBox(width: 3),
+              Text(
+                c.profit == 0 ? 'الربح' : signed(c.profit),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: c.profit == 0 ? muted : col,
+                  fontWeight: c.profit == 0 ? FontWeight.w400 : FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -534,53 +763,81 @@ class _CustomersPageState extends State<CustomersPage> {
     final k = c.id ?? c.createdAt;
     return Padding(
       key: ValueKey('row-$k'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
       child: GestureDetector(
-        onLongPress: () => _menu(e),
+        onLongPress: () => _edit(e),
         child: Container(
           decoration: BoxDecoration(
-            color: c.goodsDelivered
+            color: c.complete
                 ? const Color(0xFFE6E8EA)
-                : (c.cardReceived ? const Color(0xFFEAF8EF) : Colors.white),
+                : (c.goodsDelivered
+                      ? blueBg
+                      : (c.cardReceived
+                            ? const Color(0xFFEAF8EF)
+                            : Colors.white)),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: c.goodsDelivered
+              color: c.complete
                   ? const Color(0xFFD3D6D9)
-                  : (c.cardReceived ? const Color(0xFFCDEBD8) : line),
+                  : (c.goodsDelivered
+                        ? const Color(0xFFC9DCF7)
+                        : (c.cardReceived ? const Color(0xFFCDEBD8) : line)),
             ),
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(9, 10, 9, 10),
           child: Row(
             children: [
               // Rightmost in RTL: the card-received check.
               _check(e, card: true),
-              const SizedBox(width: 12),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      c.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        color: c.goodsDelivered ? const Color(0xFF8A9096) : ink,
-                        height: 1.25,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            c.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              color: c.complete ? const Color(0xFF8A9096) : ink,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _profitChip(e),
+                      ],
                     ),
-                    const SizedBox(height: 5),
-                    _detail(
-                      'عدد الأفراد:',
-                      '${c.familySize}',
-                      c.goodsDelivered,
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: _detail(
+                            'عدد الأفراد:',
+                            '${c.familySize}',
+                            c.complete,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 6,
+                          child: _detail(
+                            'الرقم السري:',
+                            c.pin,
+                            c.complete,
+                            ltr: true,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    _detail('الرقم السري:', c.pin, c.goodsDelivered, ltr: true),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 9),
               // Leftmost in RTL: the goods-delivered check.
               _check(e, card: false),
             ],

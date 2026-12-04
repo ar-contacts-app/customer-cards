@@ -12,7 +12,13 @@ class CustomerDb {
 
   Future<Database> get _database async => _db ??= await openDatabase(
         p.join(await getDatabasesPath(), 'customer_cards.db'),
-        version: 1,
+        version: 2,
+        onUpgrade: (d, o, n) async {
+          if (o < 2) {
+            await d.execute(
+                'ALTER TABLE customers ADD COLUMN profit INTEGER NOT NULL DEFAULT 0');
+          }
+        },
         onCreate: (d, v) => d.execute(
           'CREATE TABLE customers('
           'id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -21,6 +27,7 @@ class CustomerDb {
           'pin TEXT NOT NULL DEFAULT \'\', '
           'card_received INTEGER NOT NULL DEFAULT 0, '
           'goods_delivered INTEGER NOT NULL DEFAULT 0, '
+          'profit INTEGER NOT NULL DEFAULT 0, '
           'created_at INTEGER NOT NULL)',
         ),
       );
@@ -41,5 +48,15 @@ class CustomerDb {
 
   Future<void> setFlag(int id, String column, bool value) async =>
       (await _database).update('customers', {column: value ? 1 : 0},
+          where: 'id = ?', whereArgs: [id]);
+
+  Future<void> setProfit(int id, int value) async => (await _database)
+      .update('customers', {'profit': value}, where: 'id = ?', whereArgs: [id]);
+
+  /// Both checks and the profit go in one write, so a completed customer
+  /// can never be stored without its profit.
+  Future<void> saveComplete(int id, int profit) async => (await _database)
+      .update('customers',
+          {'card_received': 1, 'goods_delivered': 1, 'profit': profit},
           where: 'id = ?', whereArgs: [id]);
 }

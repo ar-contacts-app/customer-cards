@@ -5,6 +5,7 @@ class Customer {
   final String pin;
   final bool cardReceived;
   final bool goodsDelivered;
+  final int profit;
   final int createdAt;
 
   const Customer({
@@ -14,8 +15,12 @@ class Customer {
     this.pin = '',
     this.cardReceived = false,
     this.goodsDelivered = false,
+    this.profit = 0,
     required this.createdAt,
   });
+
+  /// Both checks ticked (a profit is always recorded at that point).
+  bool get complete => cardReceived && goodsDelivered;
 
   Customer copyWith({
     String? name,
@@ -23,6 +28,7 @@ class Customer {
     String? pin,
     bool? cardReceived,
     bool? goodsDelivered,
+    int? profit,
   }) =>
       Customer(
         id: id,
@@ -31,6 +37,7 @@ class Customer {
         pin: pin ?? this.pin,
         cardReceived: cardReceived ?? this.cardReceived,
         goodsDelivered: goodsDelivered ?? this.goodsDelivered,
+        profit: profit ?? this.profit,
         createdAt: createdAt,
       );
 
@@ -41,6 +48,7 @@ class Customer {
         'pin': pin,
         'card_received': cardReceived ? 1 : 0,
         'goods_delivered': goodsDelivered ? 1 : 0,
+        'profit': profit,
         'created_at': createdAt,
       };
 
@@ -51,6 +59,7 @@ class Customer {
         pin: (m['pin'] as String?) ?? '',
         cardReceived: (m['card_received'] as int?) == 1,
         goodsDelivered: (m['goods_delivered'] as int?) == 1,
+        profit: (m['profit'] as int?) ?? 0,
         createdAt: (m['created_at'] as int?) ?? 0,
       );
 }

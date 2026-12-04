@@ -180,7 +180,7 @@ class _CustomerFormState extends State<_CustomerForm> {
                         alignment: Alignment.center,
                         decoration: const BoxDecoration(
                             color: Color(0xFFFBE9E7), shape: BoxShape.circle),
-                        child: svg(trashSvg, 19),
+                        child: svg(trashSvg, 20),
                       ),
                     ),
                 ]),

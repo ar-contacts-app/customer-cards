@@ -9,7 +9,7 @@ List<Customer> many(int n) => [
           id: i + 1,
           name: 'عميل رقم $i',
           familySize: 1 + i % 9,
-          pin: (10000000 + i).toString(),
+          pin: (1000 + i % 9000).toString(),
           cardReceived: i % 3 == 0,
           goodsDelivered: i % 4 == 0,
           createdAt: i,
