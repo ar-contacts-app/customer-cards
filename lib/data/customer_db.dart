@@ -59,4 +59,25 @@ class CustomerDb {
       .update('customers',
           {'card_received': 1, 'goods_delivered': 1, 'profit': profit},
           where: 'id = ?', whereArgs: [id]);
+
+  /// One transaction: either all of [list] is written or nothing changes.
+  Future<void> replaceAll(List<Customer> list) async =>
+      (await _database).transaction((txn) async {
+        await txn.delete('customers');
+        final b = txn.batch();
+        for (final c in list) {
+          b.insert('customers', c.toMap()..remove('id'));
+        }
+        await b.commit(noResult: true);
+      });
+
+  /// Adds [list] in one transaction and leaves existing rows alone.
+  Future<void> insertAll(List<Customer> list) async =>
+      (await _database).transaction((txn) async {
+        final b = txn.batch();
+        for (final c in list) {
+          b.insert('customers', c.toMap()..remove('id'));
+        }
+        await b.commit(noResult: true);
+      });
 }

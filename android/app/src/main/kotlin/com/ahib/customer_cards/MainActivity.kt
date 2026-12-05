@@ -13,6 +13,40 @@ import java.io.File
 class MainActivity : FlutterActivity() {
 
     private val installChannel = "com.ahib.customer_cards/install"
+    private var pending: MethodChannel.Result? = null
+    private var pendingBytes: ByteArray? = null
+    private val REQ_SAVE = 7001
+    private val REQ_PICK = 7002
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_SAVE && requestCode != REQ_PICK) return
+        val r = pending ?: return
+        val bytes = pendingBytes
+        pending = null
+        pendingBytes = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            if (requestCode == REQ_SAVE) r.success(false) else r.success(null)
+            return
+        }
+        try {
+            if (requestCode == REQ_SAVE) {
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes ?: ByteArray(0)) }
+                r.success(true)
+            } else {
+                val data2 = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (data2 != null && data2.size > 50 * 1024 * 1024) {
+                    r.error("big", "too big", null)
+                } else {
+                    r.success(data2)
+                }
+            }
+        } catch (e: Exception) {
+            r.error("io", e.message, null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +60,42 @@ class MainActivity : FlutterActivity() {
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         result.success(if (path.isNullOrEmpty()) "error" else installApk(path))
+                    }
+                    "saveFile" -> {
+                        val name = call.argument<String>("name") ?: "backup.zip"
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (bytes == null || pending != null) {
+                            result.error("bad", "bad request", null)
+                        } else {
+                            pending = result
+                            pendingBytes = bytes
+                            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/zip"
+                                putExtra(Intent.EXTRA_TITLE, name)
+                            }
+                            startActivityForResult(i, REQ_SAVE)
+                        }
+                    }
+                    "pickFile" -> {
+                        if (pending != null) {
+                            result.error("bad", "busy", null)
+                        } else {
+                            pending = result
+                            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(
+                                    Intent.EXTRA_MIME_TYPES,
+                                    arrayOf(
+                                        "application/zip",
+                                        "application/x-zip-compressed",
+                                        "application/octet-stream"
+                                    )
+                                )
+                            }
+                            startActivityForResult(i, REQ_PICK)
+                        }
                     }
                     else -> result.notImplemented()
                 }

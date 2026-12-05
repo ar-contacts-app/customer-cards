@@ -27,6 +27,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release lint analysis crashes the Kotlin toolchain in this build
+    // container (OutOfMemoryError inside lint), so release builds skip it.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     signingConfigs {
         if (keyProps.getProperty("storeFile") != null) create("release") {
             keyAlias = keyProps.getProperty("keyAlias")

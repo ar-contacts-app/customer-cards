@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 
 import '../data/customer.dart';
 import '../data/customer_db.dart';
+import '../data/backup.dart';
+import 'backup_sheet.dart';
 import 'customer_form_dialog.dart';
 import 'delete_dialog.dart';
 import '../data/updater.dart';
@@ -50,6 +53,10 @@ class _CounterItem extends _Item {
 class _CustomerItem extends _Item {
   final _Entry entry;
   const _CustomerItem(this.entry);
+}
+
+class _LogoItem extends _Item {
+  const _LogoItem();
 }
 
 class _EmptyItem extends _Item {
@@ -132,6 +139,7 @@ class _CustomersPageState extends State<CustomersPage> {
         shown++;
       }
     }
+    if (shown > 0) items.add(const _LogoItem());
     if (shown == 0) {
       items.add(
         _EmptyItem(
@@ -354,6 +362,72 @@ class _CustomersPageState extends State<CustomersPage> {
     });
   }
 
+  /// Long press on the add button: export or import a ZIP backup.
+  Future<void> _backupMenu() async {
+    final action = await showBackupSheet(context);
+    if (action == null || !mounted) return;
+    if (action == BackupAction.export) {
+      await _exportBackup();
+    } else {
+      await _importBackup();
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final list = [for (final e in _entries) e.customer];
+      if (list.isEmpty) {
+        _toast('مفيش عملاء تتصدر');
+        return;
+      }
+      final now = DateTime.now();
+      final name = 'sakar-w-zeit-'
+          '${now.year}-${_two(now.month)}-${_two(now.day)}.zip';
+      final ok = await saveBackupFile(name, encodeBackup(list, now: now));
+      _toast(ok ? 'تم تصدير ${list.length} عميل في ملف ZIP' : 'تم الإلغاء');
+    } on BackupException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('تعذر التصدير');
+    }
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final bytes = await pickBackupFile();
+      if (bytes == null || !mounted) return;
+      final incoming = decodeBackup(bytes);
+      if (!mounted) return;
+      if (incoming.isEmpty) {
+        _toast('الملف مفيهوش عملاء');
+        return;
+      }
+      final existing = _entries.length;
+      final mode = await showImportModeDialog(context, incoming.length, existing);
+      if (mode == null || !mounted) return;
+      if (mode == ImportMode.replace) {
+        await _db.replaceAll(incoming);
+        await _load();
+        _toast('تم استبدال البيانات بـ ${incoming.length} عميل');
+        return;
+      }
+      final seen = {for (final e in _entries) customerKey(e.customer)};
+      final fresh = [for (final c in incoming) if (seen.add(customerKey(c))) c];
+      final skipped = incoming.length - fresh.length;
+      if (fresh.isNotEmpty) await _db.insertAll(fresh);
+      await _load();
+      _toast(skipped == 0
+          ? 'تمت إضافة ${fresh.length} عميل'
+          : 'تمت إضافة ${fresh.length} عميل، و$skipped موجودين بالفعل');
+    } on BackupException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('تعذر الاستيراد');
+    }
+  }
+
+  static String _two(int v) => v < 10 ? '0$v' : '$v';
+
   Future<void> _edit(_Entry e) async {
     final res = await showEditCustomerDialog(context, e.customer);
     if (res == null || !mounted) return;
@@ -409,6 +483,7 @@ class _CustomersPageState extends State<CustomersPage> {
           _ChipsItem() => _chips(),
           _CounterItem() => _counter(),
           _CustomerItem(:final entry) => _card(entry),
+          _LogoItem() => const _Logo(),
           _EmptyItem(:final text) => Padding(
             padding: const EdgeInsets.only(top: 80),
             child: Center(
@@ -466,6 +541,7 @@ class _CustomersPageState extends State<CustomersPage> {
         GestureDetector(
           key: const Key('addButton'),
           onTap: _add,
+          onLongPress: _backupMenu,
           child: Container(
             height: 34,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -846,4 +922,21 @@ class _CustomersPageState extends State<CustomersPage> {
       ),
     );
   }
+}
+
+/// The owner's signature logo at the end of the list (bundled, offline).
+class _Logo extends StatelessWidget {
+  const _Logo();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 8),
+        child: Center(
+          child: SvgPicture.asset(
+            'assets/logo_navy.svg',
+            width: 105,
+            height: 42,
+          ),
+        ),
+      );
 }
