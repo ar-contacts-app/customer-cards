@@ -522,7 +522,7 @@ class _CustomersPageState extends State<CustomersPage> {
       resizeToAvoidBottomInset: false,
       backgroundColor: bg,
       body: ListView.builder(
-        padding: EdgeInsets.only(top: top > 2.5 ? top - 2.5 : 0, bottom: 28),
+        padding: EdgeInsets.only(top: top + 8, bottom: 28),
         itemCount: _items.length,
         itemBuilder: (_, i) => switch (_items[i]) {
           _TopItem() => _top(),
@@ -546,81 +546,85 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   /// Brown add button at the far right (first in RTL), like the prototype.
+  /// Same 12 margin and 48 height as the search field so the two line up.
   Widget _top() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-    child: Row(
-      children: [
-        Flexible(
-          child: GestureDetector(
-            key: const Key('appTitle'),
-            onTap: _checkUpdate,
-            behavior: HitTestBehavior.opaque,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                'سكر و زيت',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 22,
-                  color: navy,
-                  fontWeight: FontWeight.w700,
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    child: SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              key: const Key('appTitle'),
+              onTap: _checkUpdate,
+              behavior: HitTestBehavior.opaque,
+              child: const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'سكر و زيت',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 22,
+                    color: navy,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const Spacer(),
-        // Both round buttons sit together on the left.
-        GestureDetector(
-          key: const Key('totalButton'),
-          onTap: _openTotal,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: navy, width: 1.5),
-            ),
-            child: svg(coinSvg, 20),
-          ),
-        ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          key: const Key('addButton'),
-          onTap: _add,
-          onLongPress: _backupMenu,
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: navy,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                svg(plusSvg, 13),
-                const SizedBox(width: 5),
-                const Text(
-                  'إضافة عميل',
-                  style: TextStyle(fontSize: 12.5, color: Colors.white),
-                ),
-              ],
+          // Both round buttons sit together on the left.
+          GestureDetector(
+            key: const Key('totalButton'),
+            onTap: _openTotal,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: navy, width: 1.5),
+              ),
+              child: svg(coinSvg, 20),
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          GestureDetector(
+            key: const Key('addButton'),
+            onTap: _add,
+            onLongPress: _backupMenu,
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: navy,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  svg(plusSvg, 13),
+                  const SizedBox(width: 5),
+                  const Text(
+                    'إضافة عميل',
+                    style: TextStyle(fontSize: 12.5, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
   Widget _search() => Padding(
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
     child: Container(
+      key: const Key('searchField'),
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
