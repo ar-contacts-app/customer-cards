@@ -3,8 +3,15 @@ import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 
 import '../data/customer.dart';
 import '../data/customer_db.dart';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+
 import '../data/backup.dart';
+import '../data/pdf_report.dart';
 import 'backup_sheet.dart';
+import 'month_picker.dart';
+import 'report_sheet.dart';
 import 'customer_form_dialog.dart';
 import 'delete_dialog.dart';
 import '../data/updater.dart';
@@ -330,6 +337,17 @@ class _CustomersPageState extends State<CustomersPage> {
     }
   }
 
+  /// Tapping the profit chip: the report lives here, plus profit editing.
+  Future<void> _profitMenu(_Entry e) async {
+    final action = await showReportSheet(context);
+    if (action == null || !mounted) return;
+    if (action == ReportAction.report) {
+      await _exportReport();
+    } else {
+      await _profit(e);
+    }
+  }
+
   Future<void> _profit(_Entry e) async {
     final v = await showProfitDialog(context, e.customer);
     if (v == null || !mounted) return;
@@ -366,29 +384,67 @@ class _CustomersPageState extends State<CustomersPage> {
   Future<void> _backupMenu() async {
     final action = await showBackupSheet(context);
     if (action == null || !mounted) return;
-    if (action == BackupAction.export) {
-      await _exportBackup();
-    } else {
-      await _importBackup();
+    switch (action) {
+      case BackupAction.export:
+        await _exportBackup();
+      case BackupAction.import:
+        await _importBackup();
     }
   }
 
+  /// Builds the PDF for one month from the bundled font and logo.
+  Future<Uint8List> _report(List<Customer> list, DateTime month) async {
+    final logo = await rootBundle.load('assets/logo_navy.png');
+    return buildReportPdf(
+      customers: list,
+      year: month.year,
+      month: month.month,
+      logoPng: logo.buffer.asUint8List(),
+      pixelRatio: 2,
+    );
+  }
+
+  static String _stamp(DateTime d) =>
+      '${d.year}-${_two(d.month)}-${_two(d.day)}';
+
   Future<void> _exportBackup() async {
+    final list = [for (final e in _entries) e.customer];
+    if (list.isEmpty) {
+      _toast('مفيش عملاء تتصدر');
+      return;
+    }
     try {
-      final list = [for (final e in _entries) e.customer];
-      if (list.isEmpty) {
-        _toast('مفيش عملاء تتصدر');
-        return;
-      }
       final now = DateTime.now();
-      final name = 'sakar-w-zeit-'
-          '${now.year}-${_two(now.month)}-${_two(now.day)}.zip';
-      final ok = await saveBackupFile(name, encodeBackup(list, now: now));
+      final ok = await saveBackupFile(
+        'sakar-w-zeit-${_stamp(now)}.zip',
+        encodeBackup(list, now: now),
+      );
       _toast(ok ? 'تم تصدير ${list.length} عميل في ملف ZIP' : 'تم الإلغاء');
     } on BackupException catch (e) {
       _toast(e.message);
     } catch (_) {
       _toast('تعذر التصدير');
+    }
+  }
+
+  Future<void> _exportReport() async {
+    final list = [for (final e in _entries) e.customer];
+    if (list.isEmpty) {
+      _toast('مفيش عملاء يتعمل عنهم تقرير');
+      return;
+    }
+    final month = await showMonthPicker(context, DateTime.now());
+    if (month == null || !mounted) return;
+    try {
+      final pdf = await _report(list, month);
+      final name = 'sakar-w-zeit-report-'
+          '${month.year}-${_two(month.month)}.pdf';
+      final ok = await saveBackupFile(name, pdf);
+      _toast(ok
+          ? 'تم حفظ تقرير ${arabicMonths[month.month - 1]} ${month.year}'
+          : 'تم الإلغاء');
+    } catch (_) {
+      _toast('تعذر إنشاء التقرير');
     }
   }
 
@@ -795,6 +851,33 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   /// Small money chip next to the name; shows the saved amount once set.
+  /// True when the customer was added during the current month.
+  static bool _addedThisMonth(Customer c) {
+    if (c.createdAt <= 0) return false;
+    final d = DateTime.fromMillisecondsSinceEpoch(c.createdAt);
+    final now = DateTime.now();
+    return d.year == now.year && d.month == now.month;
+  }
+
+  /// Small pill marking a customer added this month.
+  Widget _newBadge() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: const Color(0x141B365D),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: const Color(0x331B365D)),
+        ),
+        child: const Text(
+          'جديد',
+          style: TextStyle(
+            fontSize: 9,
+            color: navy,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+          ),
+        ),
+      );
+
   Widget _profitChip(_Entry e) {
     final c = e.customer;
     final col = c.profit > 0
@@ -804,7 +887,7 @@ class _CustomersPageState extends State<CustomersPage> {
       opacity: c.complete ? .6 : 1,
       child: GestureDetector(
         key: Key('profit-${c.id ?? c.createdAt}'),
-        onTap: () => _profit(e),
+        onTap: () => _profitMenu(e),
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -818,13 +901,19 @@ class _CustomersPageState extends State<CustomersPage> {
             children: [
               svg(coinSvg, 13),
               const SizedBox(width: 3),
-              Text(
-                c.profit == 0 ? 'الربح' : signed(c.profit),
-                style: TextStyle(
-                  fontSize: 10,
-                  color: c.profit == 0 ? muted : col,
-                  fontWeight: c.profit == 0 ? FontWeight.w400 : FontWeight.w700,
-                  height: 1.2,
+              Directionality(
+                // A number reads left to right, so a minus stays before it.
+                textDirection:
+                    c.profit == 0 ? TextDirection.rtl : TextDirection.ltr,
+                child: Text(
+                  c.profit == 0 ? 'الربح' : signed(c.profit),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: c.profit == 0 ? muted : col,
+                    fontWeight:
+                        c.profit == 0 ? FontWeight.w400 : FontWeight.w700,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -884,6 +973,10 @@ class _CustomersPageState extends State<CustomersPage> {
                             ),
                           ),
                         ),
+                        if (_addedThisMonth(c)) ...[
+                          const SizedBox(width: 6),
+                          _newBadge(),
+                        ],
                         const SizedBox(width: 6),
                         _profitChip(e),
                       ],

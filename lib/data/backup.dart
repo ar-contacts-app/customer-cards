@@ -17,8 +17,10 @@ class BackupException implements Exception {
   String toString() => message;
 }
 
-/// All customers as a ZIP holding one JSON file.
-Uint8List encodeBackup(List<Customer> customers, {DateTime? now}) {
+/// All customers as a ZIP holding one JSON file, plus any extra files such
+/// as the PDF report. Import reads only [customers.json] and ignores the rest.
+Uint8List encodeBackup(List<Customer> customers,
+    {DateTime? now, Map<String, Uint8List> extra = const {}}) {
   final json = jsonEncode({
     'app': _appId,
     'version': _formatVersion,
@@ -39,6 +41,9 @@ Uint8List encodeBackup(List<Customer> customers, {DateTime? now}) {
   });
   final bytes = utf8.encode(json);
   final archive = Archive()..addFile(ArchiveFile(_entryName, bytes.length, bytes));
+  for (final e in extra.entries) {
+    archive.addFile(ArchiveFile(e.key, e.value.length, e.value));
+  }
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 

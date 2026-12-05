@@ -43,6 +43,18 @@ void main() {
     }
   });
 
+  test('a backup that also carries the PDF still imports', () {
+    final src = [c('فاطمة علي حسن', 3, '9017', card: true, profit: 150)];
+    final pdf = Uint8List.fromList(utf8.encode('%PDF-1.4 fake report'));
+    final zip = encodeBackup(src, extra: {'report-2026-11.pdf': pdf});
+    final names = ZipDecoder().decodeBytes(zip).files.map((f) => f.name).toList();
+    expect(names, containsAll(['customers.json', 'report-2026-11.pdf']));
+    final out = decodeBackup(zip);
+    expect(out.length, 1);
+    expect(out.first.name, 'فاطمة علي حسن');
+    expect(out.first.profit, 150);
+  });
+
   test('empty backup is valid', () {
     expect(decodeBackup(encodeBackup(const [])), isEmpty);
   });
