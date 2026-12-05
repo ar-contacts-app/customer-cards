@@ -1,7 +1,7 @@
 name: customer_cards
 description: "Customer cards and goods delivery tracker."
 publish_to: 'none'
-version: 1.0.8+9
+version: 1.0.9+10
 
 environment:
   sdk: ^3.14.0
