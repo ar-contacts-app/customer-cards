@@ -367,7 +367,10 @@ class _CustomersPageState extends State<CustomersPage> {
   void _openTotal() => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) =>
-          ProfitPage(customers: [for (final e in _entries) e.customer]),
+          ProfitPage(
+        customers: [for (final e in _entries) e.customer],
+        onPrintReport: _exportReport,
+      ),
     ),
   );
 

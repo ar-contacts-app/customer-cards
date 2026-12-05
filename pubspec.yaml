@@ -1,7 +1,7 @@
 name: customer_cards
 description: "Customer cards and goods delivery tracker."
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
   sdk: ^3.14.0
@@ -28,6 +28,7 @@ flutter:
   assets:
     - assets/logo_navy.svg
     - assets/logo_navy.png
+    - assets/pdf_icon.png
     - assets/fonts/ThmanyahSans-Bold.ttf
   fonts:
     - family: Thmanyah
