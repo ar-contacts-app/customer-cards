@@ -126,10 +126,13 @@ String customerKey(Customer c) =>
 const _channel = MethodChannel('com.ahib.customer_cards/install');
 
 /// Android's own "save as" screen. Returns true when the file was written.
-Future<bool> saveBackupFile(String name, Uint8List bytes) async {
+/// [mime] tells Android what kind of file this is, so a PDF is saved as a PDF
+/// and not as a ZIP.
+Future<bool> saveBackupFile(String name, Uint8List bytes,
+    {String mime = 'application/octet-stream'}) async {
   try {
-    return (await _channel
-            .invokeMethod<bool>('saveFile', {'name': name, 'bytes': bytes})) ??
+    return (await _channel.invokeMethod<bool>(
+            'saveFile', {'name': name, 'bytes': bytes, 'mime': mime})) ??
         false;
   } catch (_) {
     throw const BackupException('تعذر حفظ الملف');

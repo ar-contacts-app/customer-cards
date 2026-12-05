@@ -37,7 +37,6 @@ String monthTitle(int year, int month) =>
 /// A4 in points, and the scale pages are painted at (about 180 dpi).
 const double _pw = 595.28;
 const double _ph = 841.89;
-const double _scale = 2.5;
 
 /// The report is painted with Flutter's own text engine, so Arabic shaping is
 /// exactly the app's. Each page is a bitmap, then wrapped in a PDF page: the
@@ -120,22 +119,20 @@ Future<List<Uint8List>> renderReportPages({
     // Blue band with the month.
     c.drawRect(const Rect.fromLTWH(0, 0, _pw, bandH),
         Paint()..color = _navy);
+    // Header: the app name on top, the report title under it, on every page.
     final titleTp = _measure(monthTitle(year, month), 18);
-    final brandTp = _measure('سكر و زيت', 10.5);
+    final brandTp = _measure('سكر و زيت', 12);
     final titleX = _pw - margin - titleTp.width;
+    _text(c, 'سكر و زيت',
+        size: 12,
+        color: const Color(0xCCFFFFFF),
+        box: Rect.fromLTWH(titleX - 20, 9, brandTp.width + 24, 17),
+        align: TextAlign.right);
     _text(c, monthTitle(year, month),
         size: 18,
         color: const Color(0xFFFFFFFF),
-        box: Rect.fromLTWH(titleX - 18, 0, titleTp.width + 24, bandH),
-        align: TextAlign.right,
-        vCenter: true);
-    _text(c, 'سكر و زيت',
-        size: 10.5,
-        color: const Color(0xB3FFFFFF),
-        box: Rect.fromLTWH(
-            titleX - 34 - brandTp.width, 0, brandTp.width + 24, bandH),
-        align: TextAlign.right,
-        vCenter: true);
+        box: Rect.fromLTWH(titleX - 20, 27, titleTp.width + 24, 26),
+        align: TextAlign.right);
 
     if (p == 0) {
       // Summary boxes.
@@ -179,7 +176,7 @@ Future<List<Uint8List>> renderReportPages({
     // Table header.
     c.drawRect(Rect.fromLTWH(margin, tableTop, contentW, headH),
         Paint()..color = _navy);
-    final nameW = contentW * .40;
+    final nameW = contentW * .46;
     final colW = (contentW - nameW) / 5;
     final cols = <(String, double, double)>[
       ('الاسم', margin + contentW - nameW, nameW),
@@ -228,7 +225,8 @@ Future<List<Uint8List>> renderReportPages({
               box: Rect.fromLTWH(
                   cols[0].$2 + 44, y, cols[0].$3 - 44, rowH),
               align: TextAlign.right,
-              vCenter: true);
+              vCenter: true,
+              shrinkTo: 7.5);
           _pill(c, 'جديد',
               Rect.fromLTWH(cols[0].$2 + 6, y + (rowH - 13) / 2, 34, 13));
           continue;
@@ -241,7 +239,8 @@ Future<List<Uint8List>> renderReportPages({
             box: Rect.fromLTWH(cols[k].$2, y, cols[k].$3, rowH),
             align: k == 0 ? TextAlign.right : TextAlign.center,
             vCenter: true,
-            ltr: k > 0);
+            ltr: k > 0,
+            shrinkTo: k == 0 ? 7.5 : null);
       }
     }
 
@@ -266,13 +265,13 @@ Future<List<Uint8List>> renderReportPages({
       Paint()..filterQuality = FilterQuality.high,
     );
 
-    // Footer, kept clear of the signature above it.
-    final fy = _ph - 26;
+    // Page number: bottom-left of the page, clear of the logo signature.
+    final fy = _ph - 34;
     _text(c, 'صفحة ${p + 1} من ${pages.length}',
         size: 8.5,
         color: _muted,
-        box: Rect.fromLTWH(margin, fy, contentW, 16),
-        align: TextAlign.center);
+        box: Rect.fromLTWH(margin, fy, contentW * .5, 16),
+        align: TextAlign.left);
 
     final pic = rec.endRecording();
     final img = await pic.toImage(
@@ -328,8 +327,12 @@ void _text(
   TextAlign align = TextAlign.right,
   bool vCenter = false,
   bool ltr = false,
+  double? shrinkTo,
 }) {
-  final tp = TextPainter(
+  var fs = size;
+  TextPainter tp;
+  while (true) {
+    tp = TextPainter(
     text: TextSpan(
       text: text,
       style: TextStyle(
@@ -340,10 +343,14 @@ void _text(
       ),
     ),
     textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-    textAlign: align,
-    maxLines: 1,
-    ellipsis: '…',
-  )..layout(maxWidth: box.width - 12);
+      textAlign: align,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: box.width - 12);
+    if (shrinkTo == null || tp.width < box.width - 12 || fs <= shrinkTo) break;
+    fs = (fs - .25).clamp(shrinkTo, size);
+    tp.dispose();
+  }
   final dy = vCenter ? box.top + (box.height - tp.height) / 2 : box.top;
   final dx = align == TextAlign.center
       ? box.left + (box.width - tp.width) / 2

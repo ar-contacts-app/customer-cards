@@ -33,7 +33,7 @@ class MainActivity : FlutterActivity() {
         }
         try {
             if (requestCode == REQ_SAVE) {
-                contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes ?: ByteArray(0)) }
+                contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes ?: ByteArray(0)) }
                 r.success(true)
             } else {
                 val data2 = contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -63,6 +63,8 @@ class MainActivity : FlutterActivity() {
                     }
                     "saveFile" -> {
                         val name = call.argument<String>("name") ?: "backup.zip"
+                        val mime = call.argument<String>("mime")
+                            ?: "application/octet-stream"
                         val bytes = call.argument<ByteArray>("bytes")
                         if (bytes == null || pending != null) {
                             result.error("bad", "bad request", null)
@@ -71,7 +73,7 @@ class MainActivity : FlutterActivity() {
                             pendingBytes = bytes
                             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "application/zip"
+                                type = mime
                                 putExtra(Intent.EXTRA_TITLE, name)
                             }
                             startActivityForResult(i, REQ_SAVE)

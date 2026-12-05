@@ -13,7 +13,6 @@ import 'backup_sheet.dart';
 import 'month_picker.dart';
 import 'report_sheet.dart';
 import 'customer_form_dialog.dart';
-import 'delete_dialog.dart';
 import '../data/updater.dart';
 import 'icons.dart';
 import 'profit_ui.dart';
@@ -337,15 +336,12 @@ class _CustomersPageState extends State<CustomersPage> {
     }
   }
 
-  /// Tapping the profit chip: the report lives here, plus profit editing.
+  /// Tapping the profit chip: edit the profit. The report is printed from the
+  /// profit page only.
   Future<void> _profitMenu(_Entry e) async {
     final action = await showReportSheet(context);
     if (action == null || !mounted) return;
-    if (action == ReportAction.report) {
-      await _exportReport();
-    } else {
-      await _profit(e);
-    }
+    if (action == ReportAction.editProfit) await _profit(e);
   }
 
   Future<void> _profit(_Entry e) async {
@@ -421,6 +417,7 @@ class _CustomersPageState extends State<CustomersPage> {
       final ok = await saveBackupFile(
         'sakar-w-zeit-${_stamp(now)}.zip',
         encodeBackup(list, now: now),
+        mime: 'application/zip',
       );
       _toast(ok ? 'تم تصدير ${list.length} عميل في ملف ZIP' : 'تم الإلغاء');
     } on BackupException catch (e) {
@@ -438,16 +435,25 @@ class _CustomersPageState extends State<CustomersPage> {
     }
     final month = await showMonthPicker(context, DateTime.now());
     if (month == null || !mounted) return;
+    Uint8List pdf;
     try {
-      final pdf = await _report(list, month);
+      pdf = await _report(list, month);
+    } catch (_) {
+      _toast('تعذر إنشاء التقرير');
+      return;
+    }
+    try {
       final name = 'sakar-w-zeit-report-'
           '${month.year}-${_two(month.month)}.pdf';
-      final ok = await saveBackupFile(name, pdf);
+      final ok =
+          await saveBackupFile(name, pdf, mime: 'application/pdf');
       _toast(ok
           ? 'تم حفظ تقرير ${arabicMonths[month.month - 1]} ${month.year}'
           : 'تم الإلغاء');
+    } on BackupException catch (e) {
+      _toast(e.message);
     } catch (_) {
-      _toast('تعذر إنشاء التقرير');
+      _toast('تعذر حفظ التقرير');
     }
   }
 
@@ -508,24 +514,6 @@ class _CustomersPageState extends State<CustomersPage> {
     }
   }
 
-  Future<void> _delete(_Entry e) async {
-    final c = e.customer;
-    final ok = await showDeleteDialog(context, c.name);
-    if (ok != true || !mounted) return;
-    if (widget.seed == null && c.id != null) {
-      try {
-        await _db.delete(c.id!);
-      } catch (_) {}
-    }
-    final i = _entries.indexOf(e);
-    if (i >= 0) {
-      setState(() {
-        _entries.removeAt(i);
-        _refilter();
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -562,18 +550,22 @@ class _CustomersPageState extends State<CustomersPage> {
     padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
     child: Row(
       children: [
-        GestureDetector(
-          key: const Key('appTitle'),
-          onTap: _checkUpdate,
-          behavior: HitTestBehavior.opaque,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              'سكر و زيت',
-              style: TextStyle(
-                fontSize: 22,
-                color: navy,
-                fontWeight: FontWeight.w700,
+        Flexible(
+          child: GestureDetector(
+            key: const Key('appTitle'),
+            onTap: _checkUpdate,
+            behavior: HitTestBehavior.opaque,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                'سكر و زيت',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 22,
+                  color: navy,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -725,10 +717,7 @@ class _CustomersPageState extends State<CustomersPage> {
     final color = card ? green : blue;
     final fog = c.complete;
     final tint = fog ? const Color(0xFF9AA0A6) : color;
-    const locked = false;
-    return Opacity(
-      opacity: locked ? .35 : 1,
-      child: GestureDetector(
+    return GestureDetector(
         key: Key(card ? 'card-$k' : 'goods-$k'),
         onTap: () => _toggle(e, card: card),
         behavior: HitTestBehavior.opaque,
@@ -757,63 +746,7 @@ class _CustomersPageState extends State<CustomersPage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  /// Long-press menu on a card: edit opens the form, delete asks first.
-  Future<void> _menu(_Entry e) async {
-    final act = await showDialog<String>(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 96),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              key: const Key('menu-edit'),
-              onTap: () => Navigator.pop(ctx, 'edit'),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
-              child: const SizedBox(
-                height: 48,
-                width: double.infinity,
-                child: Center(
-                  child: Text(
-                    'تعديل',
-                    style: TextStyle(fontSize: 14.5, color: ink),
-                  ),
-                ),
-              ),
-            ),
-            const Divider(height: 1, color: line),
-            InkWell(
-              key: const Key('menu-del'),
-              onTap: () => Navigator.pop(ctx, 'del'),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(16),
-              ),
-              child: const SizedBox(
-                height: 48,
-                width: double.infinity,
-                child: Center(
-                  child: Text(
-                    'حذف',
-                    style: TextStyle(fontSize: 14.5, color: red),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (act == 'edit') await _edit(e);
-    if (act == 'del') await _delete(e);
+      );
   }
 
   /// One label/value detail line; labels share a fixed width so colons and

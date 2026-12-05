@@ -1,15 +1,15 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'icons.dart';
 import 'style.dart';
 
-const reportSvg =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#1B365D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/><path d="M10 12h6M10 15.5h6"/></svg>';
+const editProfitSvg =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#1B365D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5l.9-4.2L16.1 4.6a2.1 2.1 0 0 1 3 3L8.7 18.6z"/><path d="M14.6 6.1l3.3 3.3"/></svg>';
 
-enum ReportAction { report, editProfit }
+enum ReportAction { editProfit }
 
-/// Opened from the profit chip on a card: the report lives here.
+/// Opened from the profit chip on a card. The report itself is printed from
+/// the profit page only; here the profit can be edited.
 Future<ReportAction?> showReportSheet(BuildContext context) =>
     showGeneralDialog<ReportAction>(
       context: context,
@@ -46,38 +46,32 @@ class _ReportCard extends StatelessWidget {
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                     child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .86),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white),
-                    ),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Container(
-                        width: 38,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: ring,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .86),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white),
                       ),
-                      const SizedBox(height: 12),
-                      const Text('طباعة التقرير',
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: ink)),
-                      const SizedBox(height: 10),
-                      _row(context),
-                      const SizedBox(height: 4),
-                      TextButton(
-                        key: const Key('report-edit-profit'),
-                        onPressed: () =>
-                            Navigator.of(context).pop(ReportAction.editProfit),
-                        child: const Text('تعديل الربح',
-                            style: TextStyle(fontSize: 13, color: muted)),
-                      ),
-                      ]),
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: ring,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('الربح',
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: ink)),
+                            const SizedBox(height: 10),
+                            _row(context),
+                          ]),
                     ),
                   ),
                 ),
@@ -88,9 +82,9 @@ class _ReportCard extends StatelessWidget {
       );
 
   Widget _row(BuildContext context) => InkWell(
-        key: const Key('report-open'),
+        key: const Key('report-edit-profit'),
         borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(context).pop(ReportAction.report),
+        onTap: () => Navigator.of(context).pop(ReportAction.editProfit),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
           decoration: BoxDecoration(
@@ -108,20 +102,20 @@ class _ReportCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: line),
               ),
-              child: svg(reportSvg, 21),
+              child: svg(editProfitSvg, 21),
             ),
             const SizedBox(width: 12),
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('التقرير',
+                  Text('تعديل الربح',
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: ink)),
                   SizedBox(height: 2),
-                  Text('تقرير شهري PDF جاهز للطباعة أو المشاركة',
+                  Text('تغيير قيمة الربح المسجّلة للعميل',
                       style: TextStyle(fontSize: 11.5, color: muted)),
                 ],
               ),
