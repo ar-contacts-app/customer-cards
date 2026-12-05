@@ -47,15 +47,20 @@ Future<Uint8List> buildReportPdf({
   required int month,
   required Uint8List logoPng,
   double pixelRatio = 2.0,
+  bool showNewBadge = true,
+  String? title,
 }) async {
+  final reportTitle = title ?? monthTitle(year, month);
   final pages = await renderReportPages(
     customers: customers,
     year: year,
     month: month,
     logoPng: logoPng,
     pixelRatio: pixelRatio,
+    showNewBadge: showNewBadge,
+    title: reportTitle,
   );
-  final doc = pw.Document(title: monthTitle(year, month));
+  final doc = pw.Document(title: reportTitle);
   for (final png in pages) {
     final img = pw.MemoryImage(png);
     doc.addPage(pw.Page(
@@ -77,7 +82,10 @@ Future<List<Uint8List>> renderReportPages({
   required int month,
   required Uint8List logoPng,
   double pixelRatio = 2.0,
+  bool showNewBadge = true,
+  String? title,
 }) async {
+  final reportTitle = title ?? monthTitle(year, month);
   final logoCodec = await ui.instantiateImageCodec(logoPng);
   final logo = (await logoCodec.getNextFrame()).image;
 
@@ -120,7 +128,7 @@ Future<List<Uint8List>> renderReportPages({
     c.drawRect(const Rect.fromLTWH(0, 0, _pw, bandH),
         Paint()..color = _navy);
     // Header: the app name on top, the report title under it, on every page.
-    final titleTp = _measure(monthTitle(year, month), 18);
+    final titleTp = _measure(reportTitle, 18);
     final brandTp = _measure('سكر و زيت', 12);
     final titleX = _pw - margin - titleTp.width;
     _text(c, 'سكر و زيت',
@@ -128,7 +136,7 @@ Future<List<Uint8List>> renderReportPages({
         color: const Color(0xCCFFFFFF),
         box: Rect.fromLTWH(titleX - 20, 9, brandTp.width + 24, 17),
         align: TextAlign.right);
-    _text(c, monthTitle(year, month),
+    _text(c, reportTitle,
         size: 18,
         color: const Color(0xFFFFFFFF),
         box: Rect.fromLTWH(titleX - 20, 27, titleTp.width + 24, 26),
@@ -216,7 +224,7 @@ Future<List<Uint8List>> renderReportPages({
         cu.goodsDelivered ? 'تم' : '—',
         cu.profit == 0 ? '0' : (cu.profit > 0 ? '${cu.profit}' : '-${-cu.profit}'),
       ];
-      final isNew = _isNew(cu, year, month);
+      final isNew = showNewBadge && _isNew(cu, year, month);
       for (var k = 0; k < values.length; k++) {
         if (k == 0 && isNew) {
           _text(c, values[k],

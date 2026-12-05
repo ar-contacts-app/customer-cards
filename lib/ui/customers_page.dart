@@ -10,7 +10,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../data/backup.dart';
 import '../data/pdf_report.dart';
 import 'backup_sheet.dart';
-import 'month_picker.dart';
 import 'report_sheet.dart';
 import 'customer_form_dialog.dart';
 import '../data/updater.dart';
@@ -391,15 +390,17 @@ class _CustomersPageState extends State<CustomersPage> {
     }
   }
 
-  /// Builds the PDF for one month from the bundled font and logo.
-  Future<Uint8List> _report(List<Customer> list, DateTime month) async {
+  /// Builds the PDF from the bundled font and logo.
+  Future<Uint8List> _report(List<Customer> list, String title) async {
     final logo = await rootBundle.load('assets/logo_navy.png');
+    final now = DateTime.now();
     return buildReportPdf(
       customers: list,
-      year: month.year,
-      month: month.month,
+      year: now.year,
+      month: now.month,
       logoPng: logo.buffer.asUint8List(),
       pixelRatio: 2,
+      title: title,
     );
   }
 
@@ -433,23 +434,21 @@ class _CustomersPageState extends State<CustomersPage> {
       _toast('مفيش عملاء يتعمل عنهم تقرير');
       return;
     }
-    final month = await showMonthPicker(context, DateTime.now());
-    if (month == null || !mounted) return;
     Uint8List pdf;
     try {
-      pdf = await _report(list, month);
+      final now = DateTime.now();
+      pdf = await _report(
+        list,
+        'تقرير العملاء، ${now.day} ${arabicMonths[now.month - 1]} ${now.year}',
+      );
     } catch (_) {
       _toast('تعذر إنشاء التقرير');
       return;
     }
     try {
-      final name = 'sakar-w-zeit-report-'
-          '${month.year}-${_two(month.month)}.pdf';
-      final ok =
-          await saveBackupFile(name, pdf, mime: 'application/pdf');
-      _toast(ok
-          ? 'تم حفظ تقرير ${arabicMonths[month.month - 1]} ${month.year}'
-          : 'تم الإلغاء');
+      final name = 'sakar-w-zeit-report-${_stamp(DateTime.now())}.pdf';
+      final ok = await saveBackupFile(name, pdf, mime: 'application/pdf');
+      _toast(ok ? 'تم حفظ تقرير ${list.length} عميل' : 'تم الإلغاء');
     } on BackupException catch (e) {
       _toast(e.message);
     } catch (_) {
